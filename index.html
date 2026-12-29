@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>ПК помощник</title>
+<meta name="claude:search" content="Сайт на русском: подбор комплектующих ПК по бюджету и советы по ремонту компьютера при частых поломках. Пользователь нажимает на бюджет или проблему и видит список.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* космос: всегда тёмный, звёзды на canvas позади, кнопки в ровные ряды */
+:root{--bg:#070718;--card:rgba(22,20,52,.82);--fg:#eeefff;--mut:#a9a8d6;--line:rgba(150,130,255,.28);--acc:#8b5cf6;--acc2:#22d3ee;color-scheme:dark}
+html{font-size:clamp(16px,.35vw + 11px,28px)}
+body{margin:0;background:radial-gradient(ellipse at 80% 0,#2a1060,transparent 60%),radial-gradient(ellipse at 0 60%,#0b2a55,transparent 55%),var(--bg);background-attachment:fixed;color:var(--fg);font:1rem/1.45 system-ui,sans-serif;min-height:100vh}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:35rem;margin:auto;padding-block:16px;padding-left:16px;padding-right:16px}
+h1{margin:0;font-size:1.7rem;background:linear-gradient(90deg,#c4b5fd,var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:1.1rem;margin:0 0 6px}p{margin:0 0 10px}.mut{color:var(--mut);font-size:.85rem}
+.row{display:grid;gap:6px;margin:8px 0}
+#tabs{grid-template-columns:repeat(4,1fr)}#types{grid-template-columns:repeat(3,1fr)}#choices{grid-template-columns:repeat(4,1fr)}
+#choices.wide{grid-template-columns:repeat(2,1fr)}
+button{font:inherit;font-size:.85rem;min-width:0;min-height:2.6rem;padding:4px 2px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),#2563eb);border-color:#c4b5fd;font-weight:600;box-shadow:0 0 14px rgba(139,92,246,.6)}
+button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+dl{margin:0}dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}
+dt{flex:1;min-width:0;color:var(--mut)}dd{flex:0 1 48%;margin:0;text-align:right;font-weight:600}
+small{display:block;flex-basis:100%;margin-top:-9px;color:var(--mut);font-size:.78rem}dl+p{margin-top:8px}p+h2{margin-top:16px;color:var(--acc2)}
+ol,ul{padding-left:20px;margin:0 0 10px}li{margin-bottom:5px}
+</style>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+<h1>ПК помощник</h1>
+<p class="mut">Подберём комплектующие и разберёмся с поломкой.</p>
+<div class="row" id="tabs"></div>
+<div class="row" id="types"></div>
+<div class="row" id="choices"></div>
+<section class="box" id="out" aria-live="polite"></section>
+</main>
+<script>
+// СБОРКИ: меняй названия и цены здесь.
+// Порядок: процессор | видеокарта | плата | память | накопитель | блок питания
+const names=["Процессор","Видеокарта","Материнская плата","Оперативная память","Накопитель","Блок питания","Корпус и кулер"];
+const hints=["Мозг компьютера: выполняет все команды.","Рисует картинку. Для игр самая важная деталь.","Соединяет все детали. Сокет должен подходить к процессору.","Держит открытые программы. DDR3, DDR4 и DDR5 не заменяют друг друга.","Хранит Windows и файлы. С SSD компьютер намного быстрее, чем с HDD.","Даёт питание всем деталям. На нём нельзя экономить.","Корпус держит детали, кулер охлаждает процессор."];
+const B=(sum,text,p)=>({sum,text,parts:(p+"|"+(sum>50?"новые":"простые")).split("|")});
+const types=["Офисный","Офисно-игровой","Игровой"];
+const builds=[
+[
+B(15,"Всё б/у: документы, интернет, видео.","i5-4570 (б/у)|встроенная|H81 (б/у)|8 ГБ DDR3 (б/у)|SSD 240 ГБ|400 Вт"),
+B(20,"Б/у: учёба и много вкладок.","i5-6500 (б/у)|встроенная|H110 (б/у)|8 ГБ DDR4 (б/у)|SSD 240 ГБ|400 Вт"),
+B(30,"Б/у: быстрый компьютер для работы.","i5-8500 (б/у)|встроенная|H310 (б/у)|16 ГБ DDR4 (б/у)|SSD 480 ГБ|450 Вт"),
+B(50,"Новые детали, есть запас на будущее.","Ryzen 5 5600GT|встроенная|A520M|16 ГБ DDR4|SSD 500 ГБ|450 Вт")
+],[
+B(20,"Всё б/у: Minecraft, CS 1.6, Dota 2 на низких.","i5-4570 (б/у)|GTX 750 Ti (б/у)|H81 (б/у)|8 ГБ DDR3 (б/у)|SSD 240 ГБ|450 Вт"),
+B(30,"Б/у: учёба и CS2 на низких.","i5-6500 (б/у)|GTX 1050 Ti (б/у)|H110 (б/у)|16 ГБ DDR4 (б/у)|SSD 240 ГБ|450 Вт"),
+B(40,"Б/у: CS2 и GTA V в Full HD.","i5-8400 (б/у)|GTX 1060 6 ГБ (б/у)|B360 (б/у)|16 ГБ DDR4 (б/у)|SSD 480 ГБ|500 Вт"),
+B(45,"Видеокарта мощнее, остальное с запасом.","i3-12100F|GTX 1660 Super (б/у)|H610|16 ГБ DDR4 (б/у)|SSD 500 ГБ|500 Вт"),
+B(50,"Хороший баланс для учёбы и игр.","i3-12100F|RX 6600 (б/у)|H610|16 ГБ DDR4|SSD 500 ГБ|500 Вт")
+],[
+B(30,"Всё б/у: сетевые игры на низких и средних.","i5-6500 (б/у)|RX 580 8 ГБ (б/у)|B150 (б/у)|8 ГБ DDR4 (б/у)|SSD 240 ГБ|500 Вт"),
+B(40,"Б/у: Full HD на средних.","i5-10400F (б/у)|GTX 1660 Super (б/у)|H410 (б/у)|16 ГБ DDR4 (б/у)|SSD 480 ГБ|500 Вт"),
+B(45,"Б/у видеокарта посильнее.","i3-12100F|RX 5700 (б/у)|H610 (б/у)|16 ГБ DDR4 (б/у)|SSD 500 ГБ|500 Вт"),
+B(50,"Б/у детали, бери аккуратно.","Ryzen 5 5600 (б/у)|RX 6600 (б/у)|B450M (б/у)|16 ГБ DDR4 (б/у)|SSD 500 ГБ|600 Вт"),
+B(100,"Игры в Full HD на новых деталях.","i3-13100F|RTX 5050 8 ГБ|H610|16 ГБ DDR4|SSD 1 ТБ|500 Вт"),
+B(150,"Игры в 2K.","Ryzen 5 7500F|RTX 5060 Ti 16 ГБ|A620M|16 ГБ DDR5|SSD 1 ТБ|600 Вт"),
+B(260,"Мощный игровой ПК.","Ryzen 7 7800X3D|RTX 5070 Ti|B650|32 ГБ DDR5|SSD 1 ТБ|750 Вт")
+]];
+const tips=[
+["Перед покупкой",["Проверь, подходит ли процессор к плате по сокету.","Монитор, мышь и клавиатура в цену сборки не входят.","Оставь немного денег про запас: цены часто растут.","Сравни цены минимум в трёх магазинах."]],
+["Как брать б/у",["Покупай только вместе с родителями.","Встречайся там, где компьютер можно включить и проверить.","Не переводи деньги заранее незнакомым людям.","Если цена слишком низкая, это может быть обман."]],
+["Уход за ПК",["Раз в несколько месяцев убирай пыль, выключив ПК из розетки.","Не ставь системный блок вплотную к батарее.","Делай копии важных файлов.","Качай программы только с официальных сайтов."]]
+];
+// ИГРЫ: оценка по видеокарте. Уровень 0 самый слабый, 4 самый сильный.
+const level=g=>g==="встроенная"?0:/750/.test(g)?1:/1050/.test(g)?2:/1060|580|1660/.test(g)?3:4;
+const N="не потянет",E="еле-еле",L="низкие",M="средние",H="высокие";
+const games=[
+["Minecraft без шейдеров",[M,H,H,H,H]],
+["Dota 2",[L,M,H,H,H]],
+["CS2",[N,L,M,H,H]],
+["GTA III, Vice City, San Andreas (18+)",[H,H,H,H,H]],
+["GTA IV (18+)",[E,L,M,H,H]],
+["GTA V (18+)",[N,L,M,H,H]],
+["GTA 5 RP: Majestic, Grand и другие (18+)",[N,E,L,M,H]],
+["Amazing RP, МТА Провинция",[M,H,H,H,H]]
+];
+// ПОЛОМКИ: добавляй свои сюда
+const fixes=[
+{btn:"Не включается",steps:["Проверь, что кабель вставлен и розетка работает.","Переключатель сзади на блоке питания должен стоять в положении «I».","Отключи всё лишнее: флешки, внешние диски.","Если не помогло, отнеси в сервис или позови взрослого, кто разбирается."]},
+{btn:"Нет картинки",steps:["Проверь, что монитор включён и выбран нужный вход.","Если есть видеокарта, кабель должен быть в ней, а не в материнской плате.","Попробуй другой кабель.","Выключи ПК из розетки и попроси взрослого переставить оперативную память."]},
+{btn:"Греется и шумит",steps:["Поставь ПК так, чтобы воздух свободно выходил.","Выключи из розетки и продуй пыль баллончиком со сжатым воздухом.","Посмотри, крутятся ли вентиляторы.","Если ПК старый, возможно, пора менять термопасту."]},
+{btn:"Тормозит",steps:["Открой диспетчер задач (Ctrl+Shift+Esc) и посмотри, что нагружает ПК.","Убери лишнее из автозагрузки.","Освободи место на системном диске.","Проверь компьютер антивирусом."]},
+{btn:"Синий экран",steps:["Запиши код ошибки с экрана.","Вспомни, что ставил перед этим, и удали это.","Обнови Windows и драйвер видеокарты.","Если повторяется, поищи код ошибки в интернете или обратись в сервис."]},
+{btn:"Нет звука",steps:["Проверь громкость и не выключен ли звук.","Выбери нужное устройство: нажми на значок динамика внизу экрана.","Переподключи наушники или колонки в другой разъём.","Обнови или переустанови звуковой драйвер."]},
+{btn:"Нет интернета",steps:["Перезагрузи роутер и компьютер.","Проверь, есть ли интернет на телефоне в той же сети.","Проверь кабель или подключись к Wi-Fi заново.","Если интернета нет нигде, пусть взрослый позвонит провайдеру."]},
+{btn:"Не видит флешку",steps:["Вставь в другой разъём.","Проверь флешку на другом компьютере.","Открой «Управление дисками» и посмотри, видна ли она там.","Не форматируй, если на ней нужные файлы."]},
+{btn:"Пищит при включении",steps:["Посчитай, сколько раз пищит и какой длины сигналы.","Найди расшифровку в инструкции к материнской плате.","Часто дело в оперативной памяти или видеокарте.","Выключи из розетки и попроси взрослого проверить, плотно ли они вставлены."]},
+{btn:"Сам выключается",steps:["Проверь, не перегревается ли ПК, и убери пыль.","Проверь кабель питания и розетку.","Вспомни, происходит ли это только в играх: тогда может не хватать блока питания.","Если пахнет гарью, сразу выключи из розетки и позови взрослого."]},
+{btn:"Игры вылетают",steps:["Обнови драйвер видеокарты.","Проверь файлы игры в лаунчере.","Закрой лишние программы.","Сравни требования игры со своим компьютером."]}
+];
+const words=[
+["Процессор (CPU)","Деталь, которая выполняет все команды компьютера."],
+["Видеокарта (GPU)","Деталь, которая рисует картинку в играх."],
+["Оперативная память (ОЗУ)","Быстрая память для открытых программ. Очищается при выключении."],
+["SSD и HDD","Накопители для файлов. SSD быстрый, HDD медленный, но дешевле за гигабайт."],
+["Материнская плата","Большая плата, к которой подключается всё остальное."],
+["Сокет","Разъём на плате под процессор."],
+["Чипсет","Набор на плате, от него зависят её возможности. Например, H610."],
+["Блок питания","Даёт электричество всем деталям."],
+["Кулер","Радиатор с вентилятором для охлаждения."],
+["Термопаста","Паста между процессором и кулером, чтобы тепло лучше уходило."],
+["Драйвер","Программа, чтобы Windows понимала устройство."],
+["BIOS","Настройки платы, которые открываются до Windows."],
+["FPS","Кадры в секунду. Чем больше, тем плавнее игра."],
+["Б/у","Бывшее в употреблении, то есть не новое."]
+];
+const $=id=>document.getElementById(id);
+let tab=0,type=0,sel=0;
+function el(t,text,cls){const e=document.createElement(t);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function buttons(box,list,active,click){box.replaceChildren(...list.map((n,i)=>{const b=el("button",n);b.setAttribute("aria-pressed",i===active);b.onclick=()=>click(i);return b}))}
+function draw(){
+ buttons($("tabs"),["Сборка ПК","Ремонт ПК","Советы","Словарик"],tab,i=>{tab=i;sel=0;draw()});
+ buttons($("types"),tab===0?types:[],type,i=>{type=i;sel=0;draw()});
+ $("types").hidden=tab!==0;
+ const out=$("out");
+ if(tab===3){
+  $("choices").replaceChildren();const dl=el("dl");
+  words.forEach(([w,t])=>{const d=el("div"),x=el("dt",w);x.append(el("small",t));d.append(x);dl.append(d)});
+  out.replaceChildren(el("h2","Словарик"),dl);return;
+ }
+ const list=tab===0?builds[type]:tab===1?fixes:tips;
+ const label=x=>tab===0?x.sum+" тыс":tab===1?x.btn:x[0];
+ $("choices").classList.toggle("wide",tab!==0);
+ buttons($("choices"),list.map(label),sel,i=>{sel=i;draw()});
+ const item=list[sel];
+ out.replaceChildren(el("h2",tab===0?types[type]+" ПК до "+item.sum+" 000 ₽":label(item)));
+ if(tab===0){
+  out.append(el("p",item.text,"mut"));const dl=el("dl");
+  item.parts.forEach((v,i)=>{const d=el("div"),t=el("dt",names[i]);d.append(t,el("dd",v),el("small",hints[i]));dl.append(d)});
+  out.append(dl,el("p","Цены примерные, особенно на б/у. Прикинуты в декабре 2026. Проверь перед покупкой.","mut"));
+  const lv=level(item.parts[1]),g=el("dl");
+  games.forEach(([n,q])=>{const d=el("div");d.append(el("dt",n),el("dd",q[lv]));g.append(d)});
+  const d=el("div");d.append(el("dt","GTA VI"),el("dd","на ПК не вышла"));g.append(d);
+  out.append(el("h2","Что потянет"),g,el("p","Это оценка настроек графики в Full HD, не замер. На людных RP-серверах кадров бывает меньше.","mut"));
+ }else{
+  const ol=el(tab===1?"ol":"ul");(tab===1?item.steps:item[1]).forEach(s=>ol.append(el("li",s)));out.append(ol);
+  if(tab===1)out.append(el("p","Не открывай блок питания: внутри опасное напряжение даже после выключения.","mut"));
+ }
+}
+draw();
+// ЗВЁЗДЫ: чёткие на любых экранах, включая 4K
+(()=>{
+const c=document.getElementById("sky"),x=c.getContext("2d");
+const still=matchMedia("(prefers-reduced-motion: reduce)");
+let w,h,stars=[],falls=[],last=0;
+function size(){
+ const d=Math.min(devicePixelRatio||1,3);w=innerWidth;h=innerHeight;
+ c.width=w*d;c.height=h*d;x.setTransform(d,0,0,d,0,0);
+ stars=Array.from({length:Math.min(260,w*h/4000|0)},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.3+.3,v:Math.random()*8+3,p:Math.random()*6}));
+}
+function frame(t){
+ const dt=Math.min((t-last)/1000,.05);last=t;x.clearRect(0,0,w,h);
+ for(const s of stars){s.y=(s.y+s.v*dt)%h;x.globalAlpha=.55+.4*Math.sin(t/700+s.p);x.fillStyle="#fff";x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill()}
+ x.globalAlpha=1;
+ if(falls.length<4&&Math.random()<dt*1.6)falls.push({x:Math.random()*w*1.3,y:-20,v:300+Math.random()*300});
+ for(const f of falls){f.x-=f.v*dt*.6;f.y+=f.v*dt;const g=x.createLinearGradient(f.x,f.y,f.x+60,f.y-100);g.addColorStop(0,"#fff");g.addColorStop(1,"rgba(139,92,246,0)");x.strokeStyle=g;x.lineWidth=2;x.beginPath();x.moveTo(f.x,f.y);x.lineTo(f.x+60,f.y-100);x.stroke()}
+ falls=falls.filter(f=>f.y<h+120);
+ if(!still.matches)requestAnimationFrame(frame);
+}
+addEventListener("resize",()=>{size();if(still.matches)requestAnimationFrame(frame)});
+size();requestAnimationFrame(frame);
+})();
+</script>
